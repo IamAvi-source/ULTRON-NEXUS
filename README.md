@@ -5,8 +5,6 @@
 ## Download
 Get `ULTRON-NEXUS-Setup-4.0.0.exe` from the [Releases](../../releases/latest) page, double-click it and follow the installer. Windows may show a SmartScreen warning because the installer is unsigned: choose **More info > Run anyway**.
 
-To build it yourself, run `build_installer.bat` (needs Python 3.10+ and Inno Setup 7).
-
 **Author:** Avinash Narayan Bhalerao | **License:** MIT
 
 A voice/text-driven agent with a HUD frontend. Give it a goal; it plans, acts with tools, observes the result and repeats until done (ReAct loop).
