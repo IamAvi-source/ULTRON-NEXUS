@@ -1,0 +1,47 @@
+{
+  "user_name": "",
+  "persona": "ultron",
+  "provider": "groq",
+  "models": {
+    "groq": "llama-3.3-70b-versatile",
+    "gemini": "gemini-3.5-flash-lite",
+    "openai": "gpt-4o-mini",
+    "claude": "claude-sonnet-4-6",
+    "deepseek": "deepseek-chat",
+    "nvidia": "nvidia/llama-3.1-nemotron-ultra-253b-v1",
+    "ollama": "qwen2.5:latest"
+  },
+  "api_keys": {
+    "groq": "",
+    "gemini": "",
+    "openai": "",
+    "claude": "",
+    "deepseek": "",
+    "nvidia": ""
+  },
+  "ollama_url": "http://localhost:11434",
+  "voice": {
+    "enabled": true,
+    "intro_enabled": true,
+    "warp_intensity": 0.65,
+    "ultron_voice": "en-US-ChristopherNeural",
+    "jarvis_voice": "en-GB-RyanNeural"
+  },
+  "stt": {
+    "engine": "browser",
+    "language": "en-US"
+  },
+  "autonomous": {
+    "enabled": true,
+    "approval": "risky",
+    "max_steps": 25,
+    "fast_path": true,
+    "headless": false,
+    "auto_skip_ads": true,
+    "gestures_enabled": false
+  },
+  "wake_word": {
+    "enabled": true
+  },
+  "web_search_enabled": true
+}

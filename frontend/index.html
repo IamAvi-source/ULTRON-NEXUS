@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ULTRON-NEXUS v4 // Autonomous Agent</title>
+  <link rel="stylesheet" href="/static/css/hud.css?v=2" />
+  <script src="/static/vendor/three.min.js"></script>
+</head>
+<body class="theme-ultron">
+  <div class="scanline-overlay"></div>
+
+  <header class="hud-header">
+    <div class="brand-cluster">
+      <div class="status-dot" id="connDot" title="Connection"></div>
+      <div>
+        <div class="brand-title" id="brandTitle">ULTRON // NEXUS</div>
+        <div class="brand-sub" id="statusDetail">CONNECTING...</div>
+      </div>
+    </div>
+
+    <div class="persona-switch">
+      <button class="pill-btn active" id="btnUltron" data-persona="ultron">ULTRON</button>
+      <button class="pill-btn" id="btnJarvis" data-persona="jarvis">J.A.R.V.I.S.</button>
+    </div>
+
+    <div class="header-actions">
+      <div class="badge" id="operatorBadge">OPERATOR: --</div>
+      <div class="badge" id="providerBadge">PROVIDER: --</div>
+      <div class="badge" id="wakeBadge" title="Always-on wake word (click to toggle)">WAKE: --</div>
+      <div class="badge" id="clockBadge">--:--:--</div>
+      <button class="icon-btn" id="btnGestures" title="Webcam air gestures">GESTURES: OFF</button>
+      <button class="icon-btn" id="btnSettings">SETTINGS</button>
+      <button class="stop-btn" id="btnStop" title="Abort the running mission (Esc)" disabled>STOP</button>
+    </div>
+  </header>
+
+  <main class="hud-grid">
+    <aside class="hud-panel left-panel">
+      <div class="panel-title">SYSTEM TELEMETRY</div>
+      <div class="gauge-group">
+        <div class="gauge-row"><span>CPU LOAD</span><span id="cpuVal">0%</span></div>
+        <div class="bar-track"><div class="bar-fill" id="cpuBar"></div></div>
+        <div class="gauge-row"><span>MEMORY</span><span id="ramVal">0%</span></div>
+        <div class="bar-track"><div class="bar-fill" id="ramBar"></div></div>
+        <div class="gauge-row"><span>STORAGE</span><span id="diskVal">0%</span></div>
+        <div class="bar-track"><div class="bar-fill" id="diskBar"></div></div>
+      </div>
+
+      <div class="panel-title mt">AUDIO VOCODER</div>
+      <canvas id="waveCanvas" width="260" height="76"></canvas>
+
+      <div class="panel-title mt">QUICK PROTOCOLS</div>
+      <div class="quick-grid">
+        <button class="quick-btn" data-cmd="Open Calculator">Calculator</button>
+        <button class="quick-btn" data-cmd="Play Believer on YouTube">YouTube</button>
+        <button class="quick-btn" data-cmd="Search the web for today's top technology news and summarise it">News brief</button>
+        <button class="quick-btn" data-cmd="Take a screenshot">Screenshot</button>
+        <button class="quick-btn" data-cmd="What windows do I have open and what is my system status?">PC status</button>
+        <button class="quick-btn" id="btnIntro">Replay intro</button>
+        <button class="quick-btn wide" id="btnClear">Wipe memory</button>
+      </div>
+
+      <div class="meta-footer">
+        <div id="osInfo">OS: detecting...</div>
+        <div id="latencyInfo">LATENCY: -- ms</div>
+        <div id="toolInfo">TOOLS: --</div>
+      </div>
+    </aside>
+
+    <section class="center-stage">
+      <div id="threeContainer"></div>
+      <canvas id="liquidCanvas" aria-hidden="true"></canvas>
+      <div class="liquid-hud" aria-live="polite">
+        <div><span>NEURAL STATE</span><b id="lqState">STANDBY</b></div>
+        <div><span>MODEL</span><b id="lqModel">--</b></div>
+        <div><span>VOICE LINK</span><b id="lqMode">--</b></div>
+      </div>
+      <div class="hud-reticle"></div>
+      <button class="audio-unlock-btn hidden" id="audioUnlockBtn">CLICK TO UNLOCK NEURAL VOICE</button>
+
+      <div class="approval-card hidden" id="approvalCard" role="alertdialog" aria-labelledby="approvalTitle">
+        <div class="approval-title" id="approvalTitle">PERMISSION REQUIRED</div>
+        <div class="approval-reason" id="approvalReason"></div>
+        <code class="approval-args" id="approvalArgs"></code>
+        <div class="approval-actions">
+          <button class="pill-btn" id="btnDeny">DENY</button>
+          <button class="send-btn" id="btnApprove">APPROVE</button>
+        </div>
+        <div class="approval-timer" id="approvalTimer"></div>
+      </div>
+
+      <div class="subtitle-bar" id="subtitleBar">Initializing neural core...</div>
+    </section>
+
+    <aside class="hud-panel right-panel">
+      <div class="tabs" role="tablist">
+        <button class="tab active" id="tabChat" role="tab" data-tab="chat">TRANSCRIPT</button>
+        <button class="tab" id="tabMission" role="tab" data-tab="mission">MISSION LOG <span class="tab-count hidden" id="missionCount">0</span></button>
+      </div>
+
+      <div class="tab-body" id="paneChat"><div class="chat-log" id="chatLog"></div></div>
+      <div class="tab-body hidden" id="paneMission">
+        <div class="mission-head" id="missionHead">No mission yet. Give a directive.</div>
+        <div class="mission-log" id="missionLog"></div>
+      </div>
+
+      <div class="input-dock">
+        <button class="mic-btn" id="micBtn" title="Click to speak">MIC</button>
+        <input type="text" id="textInput" placeholder="Issue a directive or say 'Ultron ...'" autocomplete="off" maxlength="2000" />
+        <button class="send-btn" id="sendBtn">SEND</button>
+      </div>
+      <div class="voice-hint">
+        <span id="micStatus">READY</span>
+        <label class="toggle-inline"><input type="checkbox" id="continuousToggle" /> Hands-free loop</label>
+      </div>
+    </aside>
+  </main>
+
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>ENGINE &amp; AUTONOMY CONFIGURATION</h2>
+        <button class="close-btn" id="closeSettings" aria-label="Close">&#10005;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label for="cfgUserName">Operator name</label>
+          <input type="text" id="cfgUserName" placeholder="e.g. Tony" maxlength="60" />
+        </div>
+        <hr class="divider" />
+        <div class="form-row">
+          <label for="cfgProvider">LLM provider</label>
+          <select id="cfgProvider">
+            <option value="groq">Groq (fastest)</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="claude">Anthropic Claude</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="nvidia">NVIDIA Nemotron Ultra</option>
+            <option value="ollama">Local Ollama (offline)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="cfgModel">Model ID</label>
+          <input type="text" id="cfgModel" />
+        </div>
+        <div class="form-row" id="apiKeyRow">
+          <label for="cfgApiKey" id="apiKeyLabel">API key</label>
+          <input type="password" id="cfgApiKey" placeholder="Paste key (stored locally in config/settings.json)" autocomplete="off" />
+        </div>
+        <div class="form-row hidden" id="ollamaRow">
+          <label for="cfgOllamaUrl">Ollama endpoint</label>
+          <input type="text" id="cfgOllamaUrl" placeholder="http://localhost:11434" />
+        </div>
+        <hr class="divider" />
+        <div class="section-label">AUTONOMY</div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="cfgApproval">Ask permission for</label>
+            <select id="cfgApproval">
+              <option value="risky">Risky actions only (recommended)</option>
+              <option value="always">Every action that changes something</option>
+              <option value="never">Never ask (full autopilot)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="cfgMaxSteps">Max steps per mission: <span id="maxStepsLabel">25</span></label>
+            <input type="range" id="cfgMaxSteps" min="3" max="60" value="25" />
+          </div>
+        </div>
+        <div class="checkbox-grid">
+          <label><input type="checkbox" id="cfgAutoEnabled" /> Autonomous control enabled</label>
+          <label><input type="checkbox" id="cfgFastPath" /> Instant commands (no LLM)</label>
+          <label><input type="checkbox" id="cfgSkipAds" /> Auto-skip YouTube ads</label>
+          <label><input type="checkbox" id="cfgHeadless" /> Hidden browser (headless)</label>
+          <label><input type="checkbox" id="cfgWakeEnabled" /> Always-on wake word</label>
+        </div>
+        <hr class="divider" />
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="cfgSttEngine">Speech recognition</label>
+            <select id="cfgSttEngine">
+              <option value="browser">Browser Speech API</option>
+              <option value="groq">Groq Whisper (needs Groq key)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="cfgSttLang">Language</label>
+            <select id="cfgSttLang">
+              <option value="en-US">English (US)</option>
+              <option value="en-IN">English (India)</option>
+              <option value="en-GB">English (UK)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="cfgWarp">Ultron voice warp: <span id="warpValLabel">65%</span></label>
+            <input type="range" id="cfgWarp" min="0" max="100" value="65" />
+          </div>
+          <div class="form-row">
+            <label>Voice</label>
+            <div class="checkbox-stack">
+              <label><input type="checkbox" id="cfgVoiceEnabled" /> Voice output (TTS)</label>
+              <label><input type="checkbox" id="cfgIntroEnabled" /> Intro speech on launch</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="save-note" id="saveNote"></span>
+        <button class="pill-btn" id="cancelSettings">CANCEL</button>
+        <button class="send-btn" id="saveSettingsBtn">SAVE &amp; APPLY</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="imageModal"><img id="imageFull" alt="Agent view" /></div>
+
+  <script src="/static/js/audio_engine.js?v=2"></script>
+  <script src="/static/js/ultron_3d.js?v=2"></script>
+  <script src="/static/js/liquid_ui.js?v=2"></script>
+  <script src="/static/js/speech_input.js?v=2"></script>
+  <script src="/static/js/app.js?v=2"></script>
+</body>
+</html>
