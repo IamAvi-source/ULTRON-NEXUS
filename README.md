@@ -23,10 +23,17 @@ A voice/text-driven agent with a HUD frontend. Give it a goal; it plans, acts wi
 * **Local-only server**: binds to 127.0.0.1; Host/Origin checks block other sites from driving your PC.
 
 ## Setup
-1. Double-click `install_and_run.bat`. Needs Python 3.10+ on the machine. It builds a fresh `.venv`, installs `requirements.txt` (core) and then `requirements-optional.txt` (voice/gesture, may be skipped), and starts the HUD. If a `.venv` copied from another PC is found, it is detected and rebuilt automatically. Do not ship `.venv` when copying the folder to another machine.
-2. Open **SETTINGS** in the HUD and paste an API key (Groq, Gemini, Claude, OpenAI, DeepSeek, or local Ollama). Without a key only fast-path commands work.
-3. The browser uses your installed Microsoft Edge. If Edge is missing, run `.venv\Scripts\python.exe -m playwright install chromium`.
+**Normal users (no Python needed)**
+1. Download and run `ULTRON-NEXUS-Setup-4.0.0.exe` from [Releases](../../releases/latest), then launch ULTRON-NEXUS from the Start Menu or desktop shortcut.
+2. Open **SETTINGS** in the HUD and paste an API key (NVIDIA Nemotron, Groq, Gemini, Claude, OpenAI, DeepSeek, or local Ollama). Without a key only fast-path commands work.
+3. The browser tools use your installed Microsoft Edge (included with Windows 10/11).
 
+Settings and browser data are stored in `%LOCALAPPDATA%\ULTRON-NEXUS`.
+
+**Developers (run from source, needs Python 3.10+)**
+1. Double-click `install_and_run.bat`. It builds a `.venv`, installs `requirements.txt` and `requirements-optional.txt` (voice/gesture, may be skipped) and starts the HUD. Do not copy `.venv` between machines.
+2. If Edge is missing, run `.venv\Scripts\python.exe -m playwright install chromium`.
+3. Build the installer with `build_installer.bat` (needs Inno Setup 7).
 ## Notes
 * Browser login state is kept in `data/browser_profile` (delete it to sign out everywhere).
 * Do not run the agent on windows holding unsaved work; it types and clicks in real apps.
