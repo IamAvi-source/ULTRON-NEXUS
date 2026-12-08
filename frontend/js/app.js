@@ -70,6 +70,7 @@ function handleMessage(msg) {
   switch (msg.type) {
     case "telemetry": return updateTelemetry(msg.data);
     case "gesture": setStatus(msg.label); return void ($("subtitleBar").textContent = msg.label);
+    case "interrupt": return stopTalking();
     case "wake": return setWake(msg.status);
     case "user": return onUser(msg);
     case "status": return onStatus(msg);
@@ -173,14 +174,40 @@ async function onReply(msg) {
     if (window.hud3d && !state.busy) window.hud3d.setState("IDLE");
     if (!msg.is_intro && $("continuousToggle").checked && !state.busy) setTimeout(triggerMic, 350);
   };
-  if (!window.audioEngine || state.settings?.voice?.enabled === false) { finished(); return; }
+  if (!window.audioEngine || state.settings?.voice?.enabled === false || state.voiceMuted) { finished(); return; }
   setSpeaking(true);
+  $("btnShush").disabled = false;
   try {
-    await window.audioEngine.playResponse(msg.audio_b64, msg.text, msg.persona, finished);
+    await window.audioEngine.playResponse(msg.audio_b64, msg.text, msg.persona, () => { $("btnShush").disabled = true; finished(); });
   } catch (err) {
     console.error("audio failed", err);
+    $("btnShush").disabled = true;
     finished();
   }
+}
+
+/* Cut Ultron off mid-sentence (button, Esc, or the user talking over him). */
+function stopTalking() {
+  if (window.audioEngine) window.audioEngine.stop();
+  $("btnShush").disabled = true;
+  setSpeaking(false);
+  setStatus(state.busy ? "WORKING..." : "NEURAL CORE ONLINE — STANDBY");
+  if (window.hud3d && !state.busy) window.hud3d.setState("IDLE");
+}
+
+function toggleMic(force) {
+  state.micMuted = typeof force === "boolean" ? force : !state.micMuted;
+  send({ type: "mute", value: state.micMuted });
+  $("btnMic").textContent = `MIC: ${state.micMuted ? "MUTED" : "ON"}`;
+  $("btnMic").classList.toggle("active", state.micMuted);
+  if (state.micMuted && window.sttEngine && window.sttEngine.isListening) window.sttEngine.stop?.();
+}
+
+function toggleVoice(force) {
+  state.voiceMuted = typeof force === "boolean" ? force : !state.voiceMuted;
+  $("btnVoice").textContent = `VOICE: ${state.voiceMuted ? "MUTED" : "ON"}`;
+  $("btnVoice").classList.toggle("active", state.voiceMuted);
+  if (state.voiceMuted) stopTalking();
 }
 
 function onError(msg) {
@@ -256,7 +283,7 @@ function setWake(status) {
   state.wake = status;
   if (window.liquidCore) window.liquidCore.setWake(status);
   const badge = $("wakeBadge");
-  const label = { listening: "LISTENING", conversation: "CONVERSATION — NO WAKE WORD", awaiting: "HEARD NAME — SPEAK", error: "MIC ERROR", unavailable: "NOT INSTALLED", off: "OFF" }[status] || status.toUpperCase();
+  const label = { listening: "LISTENING", muted: "MIC MUTED", conversation: "CONVERSATION — NO WAKE WORD", awaiting: "HEARD NAME — SPEAK", error: "MIC ERROR", unavailable: "NOT INSTALLED", off: "OFF" }[status] || status.toUpperCase();
   badge.textContent = `WAKE: ${label}`;
   badge.className = `badge ${status === "listening" || status === "conversation" ? "on" : status === "awaiting" ? "heard" : status === "error" ? "err" : ""}`;
 }
@@ -417,13 +444,18 @@ document.addEventListener("DOMContentLoaded", () => {
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) submit(); });
   $("micBtn").onclick = triggerMic;
   $("btnStop").onclick = stopMission;
+  $("btnShush").onclick = stopTalking;
+  $("btnMic").onclick = () => toggleMic();
+  $("btnVoice").onclick = () => toggleVoice();
   $("btnApprove").onclick = () => answerApproval(true);
   $("btnDeny").onclick = () => answerApproval(false);
   $("audioUnlockBtn").onclick = () => window.audioEngine.unlockAndReplay();
   $("imageModal").onclick = () => $("imageModal").classList.add("hidden");
 
   document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m") { e.preventDefault(); e.shiftKey ? toggleVoice() : toggleMic(); return; }
     if (e.key !== "Escape") return;
+    if (!$("btnShush").disabled) { stopTalking(); return; }
     if (!$("imageModal").classList.contains("hidden")) $("imageModal").classList.add("hidden");
     else if (!$("settingsModal").classList.contains("hidden")) $("settingsModal").classList.add("hidden");
     else if (state.approvalId) answerApproval(false);

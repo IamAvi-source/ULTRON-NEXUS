@@ -16,7 +16,7 @@ from fastapi import FastAPI, File, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from backend import fast_path, tools_browser, tools_system  # noqa: F401  (importing registers the tools)
+from backend import fast_path, tools_browser, tools_hermes, tools_system  # noqa: F401  (importing registers the tools)
 from backend.agent import AgentRun, RunResult
 from backend.background_listener import BackgroundVoiceListener
 from backend.config_manager import get_public_settings, load_settings, save_settings
@@ -318,6 +318,7 @@ GESTURES = IronManGestureController(on_gesture=lambda label: ORCH.broadcast_thre
 WAKE = BackgroundVoiceListener(
     on_command=lambda text: ORCH.submit_threadsafe(text, "voice"),
     on_status=lambda status: (setattr(ORCH, "wake_status", status), ORCH.broadcast_threadsafe({"type": "wake", "status": status})),
+    on_interrupt=lambda: ORCH.broadcast_threadsafe({"type": "interrupt"}),
 )
 
 
@@ -342,17 +343,29 @@ async def _telemetry_loop():
                 print(f"[TELEMETRY] {exc}")
 
 
+async def _scheduler_loop():
+    while True:
+        await asyncio.sleep(20)
+        try:
+            for task in tools_hermes.due_tasks():
+                await ORCH.submit(f"[Scheduled task] {task}", "scheduler")
+        except Exception as exc:
+            print(f"[SCHEDULER] {exc}")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await ORCH.start()
     tools_browser.configure(load_settings().get("autonomous", {}))
     telemetry = asyncio.create_task(_telemetry_loop())
+    scheduler = asyncio.create_task(_scheduler_loop())
     if load_settings().get("wake_word", {}).get("enabled", True):
         WAKE.start()
     try:
         yield
     finally:
         telemetry.cancel()
+        scheduler.cancel()
         await ORCH.shutdown()
         await asyncio.to_thread(WAKE.stop)
         await asyncio.to_thread(GESTURES.stop)
@@ -490,6 +503,8 @@ async def websocket_endpoint(ws: WebSocket):
                 await ORCH.stop(announce=True)
             elif kind == "approval":
                 await ORCH.resolve_approval(str(msg.get("id") or ""), bool(msg.get("approved")))
+            elif kind == "mute":
+                WAKE.set_muted(bool(msg.get("value")))
             elif kind == "speaking":
                 WAKE.set_paused(bool(msg.get("value")))
             elif kind == "intro":

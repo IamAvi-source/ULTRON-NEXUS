@@ -15,5 +15,5 @@ for pkg in ("playwright", "edge_tts", "ddgs", "uvicorn", "pywinauto", "mediapipe
 a = Analysis([ROOT + "/main.py"], pathex=[ROOT], binaries=binaries, datas=datas, hiddenimports=hiddenimports,
              excludes=["tkinter", "matplotlib", "pytest"])
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="ULTRON-NEXUS", console=False, icon=ROOT + "/installer/ultron.ico")
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="ULTRON-NEXUS", console=False, icon=ROOT + "/installer/ultron.ico", version=ROOT + "/installer/version_info.txt")
 coll = COLLECT(exe, a.binaries, a.datas, name="ULTRON-NEXUS")

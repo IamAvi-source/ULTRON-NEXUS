@@ -43,6 +43,16 @@ def get_system_prompt(persona: str, user_name: str = "", environment: str = "") 
     parts = [style, PROTOCOL, "TOOLS (args are JSON objects):\n" + catalog_text()]
     if environment:
         parts.append("ENVIRONMENT:\n" + environment)
+    try:
+        from backend.tools_hermes import memory_prompt
+
+        mem = memory_prompt()
+        if mem:
+            parts.append(mem)
+    except Exception:
+        pass
+    parts.append("Use remember for durable user facts/preferences, save_skill after solving a multi-step task worth repeating, "
+                 "and schedule_task when the user wants something done later or on a schedule.")
     name = (user_name or "").strip()
     if name:
         parts.append(f"The operator's name is {name}; address them by name occasionally.")

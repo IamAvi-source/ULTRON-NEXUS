@@ -74,9 +74,10 @@ def catalog_text() -> str:
     groups: Dict[str, List[Tool]] = {}
     for t in REGISTRY.values():
         groups.setdefault(t.group, []).append(t)
-    titles = {"desktop": "WINDOWS DESKTOP", "browser": "WEB BROWSER", "system": "FILES / SHELL / INFO"}
+    titles = {"desktop": "WINDOWS DESKTOP", "browser": "WEB BROWSER", "system": "FILES / SHELL / INFO",
+              "hermes": "MEMORY / SKILLS / SCHEDULER"}
     lines: List[str] = []
-    for g in ("desktop", "browser", "system"):
+    for g in ("desktop", "browser", "system", "hermes"):
         if g not in groups:
             continue
         lines.append(f"[{titles.get(g, g.upper())}]")

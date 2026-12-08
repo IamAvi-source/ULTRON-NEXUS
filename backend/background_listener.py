@@ -31,6 +31,24 @@ END_CONVERSATION_RE = re.compile(
 )
 
 
+INTERRUPT_RE = re.compile(
+    r"^\W*(?:(?:ok|okay|hey)\W+)?(?:ultron\W+)?(?:stop|wait|hold on|hold up|pause|quiet|silence|shut up|enough|cancel|be quiet)\b",
+    re.IGNORECASE,
+)
+# A transcript ending on one of these is almost certainly an unfinished sentence.
+DANGLING_RE = re.compile(
+    r"\b(?:and|then|to|the|a|an|but|so|or|of|for|with|in|on|at|my|me|please|also|that|is|are|can|you|if|because|about|from|into|than)\W*$",
+    re.IGNORECASE,
+)
+FRAGMENT_HOLD = 5.0
+SILENCE_BLOCKS = 7  # x 0.2 s of quiet before an utterance counts as finished
+
+
+def is_incomplete(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(DANGLING_RE.search(t)) or t.endswith((",", "-", "..."))
+
+
 def split_wake_word(text: str) -> Optional[str]:
     """Return the command after the wake word ('' if only the wake word was said), or None if no wake word."""
     m = WAKE_WORD_RE.match((text or "").strip())
@@ -43,7 +61,12 @@ class BackgroundVoiceListener:
         on_command: Callable[[str], None],
         on_status: Optional[Callable[[str], None]] = None,
         sample_rate: int = 16000,
+        on_interrupt: Optional[Callable[[], None]] = None,
     ):
+        self.on_interrupt = on_interrupt
+        self.muted = False
+        self._held = ""
+        self._held_until = 0.0
         self.on_command = on_command
         self.on_status = on_status
         self.sample_rate = sample_rate
@@ -85,6 +108,39 @@ class BackgroundVoiceListener:
         if t and t.is_alive() and t is not threading.current_thread():
             t.join(timeout=2.5)
         self._set_status("off")
+
+    def set_muted(self, muted: bool):
+        self.muted = bool(muted)
+        self._held = ""
+        if self.muted:
+            self._set_status("muted")
+        else:
+            self._set_status("conversation" if time.time() < self._conversation_until else "listening")
+
+    def _dispatch(self, text: str):
+        """Send a command, first merging it with a held unfinished fragment and holding it if it trails off."""
+        now = time.time()
+        if self._held and now < self._held_until:
+            text = f"{self._held} {text}".strip()
+        self._held = ""
+        if is_incomplete(text) and len(text.split()) < 40:
+            self._held, self._held_until = text, now + FRAGMENT_HOLD
+            return
+        self.on_command(text)
+
+    def _flush_held(self):
+        if self._held and time.time() >= self._held_until:
+            text, self._held = self._held, ""
+            self.on_command(text)
+
+    def _handle_barge_in(self, text: str):
+        cmd = split_wake_word(text)
+        if INTERRUPT_RE.match(text.strip()) or cmd is not None:
+            if self.on_interrupt:
+                self.on_interrupt()
+            if cmd:
+                self._begin_conversation()
+                self._dispatch(cmd)
 
     def set_paused(self, paused: bool):
         """Mute the listener while the assistant speaks so it never hears itself."""
@@ -131,13 +187,13 @@ class BackgroundVoiceListener:
                     self._end_conversation()
                     return
                 self._begin_conversation()
-                self.on_command(text.strip())
+                self._dispatch(text.strip())
             return
         if cmd:
             self._awaiting_until = 0.0
             print(f"[WAKE-WORD] '{cmd}'")
             self._begin_conversation()
-            self.on_command(cmd)
+            self._dispatch(cmd)
         else:
             self._awaiting_until = now + FOLLOWUP_WINDOW
             self._set_status("awaiting")
@@ -171,7 +227,7 @@ class BackgroundVoiceListener:
         preroll = collections.deque(maxlen=3)
 
         def callback(indata, frames, time_info, status):
-            if self.running and not self.paused and time.time() >= self._resume_at:
+            if self.running and not self.muted and time.time() >= self._resume_at:
                 self._q.put(bytes(indata))
 
         with sd.RawInputStream(samplerate=self.sample_rate, blocksize=block, dtype="int16", channels=1, callback=callback):
@@ -185,13 +241,17 @@ class BackgroundVoiceListener:
                     chunk = self._q.get(timeout=0.4)
                 except queue.Empty:
                     now = time.time()
+                    self._flush_held()
                     if self.status == "awaiting" and now > self._awaiting_until:
                         self._set_status("listening")
                     elif self.status == "conversation" and not self.paused and now > self._conversation_until:
                         self._end_conversation()
                     continue
                 level = self._rms(chunk)
-                threshold = max(350.0, noise_floor * 2.8)
+                if self.paused and self.on_interrupt:
+                    threshold = max(1800.0, noise_floor * 6.0)
+                else:
+                    threshold = max(350.0, noise_floor * 2.8)
                 if level >= threshold:
                     if not recording:
                         recording = True
@@ -207,7 +267,7 @@ class BackgroundVoiceListener:
                     else:
                         buf.extend(chunk)
                         silent += 1
-                if recording and (silent >= 4 or len(buf) >= 35 * block * 2):
+                if recording and (silent >= (3 if self.paused else SILENCE_BLOCKS) or len(buf) >= 35 * block * 2):
                     recording = False
                     pcm, buf, silent = bytes(buf), bytearray(), 0
                     preroll.clear()
@@ -215,5 +275,8 @@ class BackgroundVoiceListener:
                         continue
                     text = self._transcribe(pcm)
                     if text:
-                        self._handle_text(text)
+                        if self.paused:
+                            self._handle_barge_in(text)
+                        else:
+                            self._handle_text(text)
             self._set_status("off")

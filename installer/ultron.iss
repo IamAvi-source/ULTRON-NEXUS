@@ -1,6 +1,6 @@
 ; Inno Setup 7 script. Build with build_installer.bat
 #define AppName "ULTRON-NEXUS"
-#define AppVersion "4.0.0"
+#define AppVersion "4.1.0"
 #define AppPublisher "Avinash Narayan Bhalerao"
 #define AppExe "ULTRON-NEXUS.exe"
 
