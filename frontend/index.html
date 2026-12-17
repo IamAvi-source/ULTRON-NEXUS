@@ -5,121 +5,128 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ULTRON-NEXUS v4 // Autonomous Agent</title>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
-  <link rel="stylesheet" href="/static/css/hud.css?v=2" />
-  <script src="/static/vendor/three.min.js"></script>
+  <link rel="stylesheet" href="/static/css/hud.css?v=3" />
 </head>
 <body class="theme-ultron">
-  <div class="scanline-overlay"></div>
+  <div class="aurora" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
 
-  <header class="hud-header">
-    <div class="brand-cluster">
-      <div class="status-dot" id="connDot" title="Connection"></div>
-      <div>
-        <div class="brand-title" id="brandTitle">ULTRON // NEXUS</div>
-        <div class="brand-sub" id="statusDetail">CONNECTING...</div>
-      </div>
-    </div>
-
-    <div class="persona-switch">
-      <button class="pill-btn active" id="btnUltron" data-persona="ultron">ULTRON</button>
-      <button class="pill-btn" id="btnJarvis" data-persona="jarvis">J.A.R.V.I.S.</button>
-    </div>
-
-    <div class="header-actions">
-      <div class="badge" id="operatorBadge">OPERATOR: --</div>
-      <div class="badge" id="providerBadge">PROVIDER: --</div>
-      <div class="badge" id="wakeBadge" title="Always-on wake word (click to toggle)">WAKE: --</div>
-      <div class="badge" id="clockBadge">--:--:--</div>
-      <button class="icon-btn" id="btnMic" title="Mute / unmute the microphone (Ctrl+M)">MIC: ON</button>
-      <button class="icon-btn" id="btnVoice" title="Mute / unmute Ultron's voice (Ctrl+Shift+M)">VOICE: ON</button>
-      <button class="stop-btn" id="btnShush" title="Stop talking (Esc or say 'stop' while he speaks)" disabled>SHUT UP</button>
-      <button class="icon-btn" id="btnGestures" title="Webcam air gestures">GESTURES: OFF</button>
-      <button class="icon-btn" id="btnSettings">SETTINGS</button>
-      <button class="stop-btn" id="btnStop" title="Abort the running mission (Esc)" disabled>STOP</button>
-    </div>
-  </header>
-
-  <main class="hud-grid">
-    <aside class="hud-panel left-panel">
-      <div class="panel-title">SYSTEM TELEMETRY</div>
-      <div class="gauge-group">
-        <div class="gauge-row"><span>CPU LOAD</span><span id="cpuVal">0%</span></div>
-        <div class="bar-track"><div class="bar-fill" id="cpuBar"></div></div>
-        <div class="gauge-row"><span>MEMORY</span><span id="ramVal">0%</span></div>
-        <div class="bar-track"><div class="bar-fill" id="ramBar"></div></div>
-        <div class="gauge-row"><span>STORAGE</span><span id="diskVal">0%</span></div>
-        <div class="bar-track"><div class="bar-fill" id="diskBar"></div></div>
+  <div class="app">
+    <header class="glass top">
+      <div class="brand-cluster">
+        <span class="status-dot" id="connDot" title="Connection"></span>
+        <div class="brand-text">
+          <div class="brand-title" id="brandTitle">ULTRON // NEXUS</div>
+          <div class="brand-sub" id="statusDetail">CONNECTING...</div>
+        </div>
       </div>
 
-      <div class="panel-title mt">AUDIO VOCODER</div>
-      <canvas id="waveCanvas" width="260" height="76"></canvas>
-
-      <div class="panel-title mt">QUICK PROTOCOLS</div>
-      <div class="quick-grid">
-        <button class="quick-btn" data-cmd="Open Calculator">Calculator</button>
-        <button class="quick-btn" data-cmd="Play Believer on YouTube">YouTube</button>
-        <button class="quick-btn" data-cmd="Search the web for today's top technology news and summarise it">News brief</button>
-        <button class="quick-btn" data-cmd="Take a screenshot">Screenshot</button>
-        <button class="quick-btn" data-cmd="What windows do I have open and what is my system status?">PC status</button>
-        <button class="quick-btn" id="btnIntro">Replay intro</button>
-        <button class="quick-btn wide" id="btnClear">Wipe memory</button>
+      <div class="persona-switch seg">
+        <button class="pill-btn active" id="btnUltron" data-persona="ultron">Ultron</button>
+        <button class="pill-btn" id="btnJarvis" data-persona="jarvis">J.A.R.V.I.S.</button>
       </div>
 
-      <div class="meta-footer">
-        <div id="osInfo">OS: detecting...</div>
-        <div id="latencyInfo">LATENCY: -- ms</div>
-        <div id="toolInfo">TOOLS: --</div>
+      <div class="header-actions">
+        <span class="badge" id="operatorBadge">OPERATOR: --</span>
+        <span class="badge" id="providerBadge">PROVIDER: --</span>
+        <span class="badge" id="wakeBadge" title="Always-on wake word (click to toggle)">WAKE: --</span>
+        <span class="badge" id="clockBadge">--:--:--</span>
+        <button class="icon-btn" id="btnMic" title="Mute / unmute the microphone (Ctrl+M)">MIC: ON</button>
+        <button class="icon-btn" id="btnVoice" title="Mute / unmute Ultron's voice (Ctrl+Shift+M)">VOICE: ON</button>
+        <button class="stop-btn quiet" id="btnShush" title="Stop talking (Esc or say 'stop' while he speaks)" disabled>SHUT UP</button>
+        <button class="icon-btn" id="btnGestures" title="Webcam air gestures">GESTURES: OFF</button>
+        <button class="icon-btn" id="btnSettings" title="Settings">SETTINGS</button>
+        <button class="stop-btn" id="btnStop" title="Abort the running mission (Esc)" disabled>STOP</button>
       </div>
-    </aside>
+    </header>
 
-    <section class="center-stage">
-      <div id="threeContainer"></div>
-      <canvas id="liquidCanvas" aria-hidden="true"></canvas>
-      <div class="liquid-hud" aria-live="polite">
-        <div><span>NEURAL STATE</span><b id="lqState">STANDBY</b></div>
-        <div><span>MODEL</span><b id="lqModel">--</b></div>
-        <div><span>VOICE LINK</span><b id="lqMode">--</b></div>
-      </div>
-      <div class="hud-reticle"></div>
+    <nav class="glass rail" aria-label="Apps">
+      <button class="app-ic" data-tip="Gmail" data-cmd="check my gmail" aria-label="Gmail">&#9993;</button>
+      <button class="app-ic" data-tip="WhatsApp" data-cmd="check whatsapp" aria-label="WhatsApp">&#128172;</button>
+      <button class="app-ic" data-tip="Instagram" data-cmd="check instagram dms" aria-label="Instagram">&#128247;</button>
+      <button class="app-ic" data-tip="YouTube" data-cmd="open youtube" aria-label="YouTube">&#9654;</button>
+      <button class="app-ic" data-tip="Browser" data-cmd="open google" aria-label="Browser">&#127760;</button>
+      <button class="app-ic" data-tip="Files" data-cmd="open file explorer" aria-label="Files">&#128193;</button>
+      <div class="sp"></div>
+      <button class="app-ic" data-tip="Screenshot" data-cmd="Take a screenshot" aria-label="Screenshot">&#9635;</button>
+    </nav>
+
+    <main class="stage">
       <button class="audio-unlock-btn hidden" id="audioUnlockBtn">CLICK TO UNLOCK NEURAL VOICE</button>
 
-      <div class="approval-card hidden" id="approvalCard" role="alertdialog" aria-labelledby="approvalTitle">
-        <div class="approval-title" id="approvalTitle">PERMISSION REQUIRED</div>
-        <div class="approval-reason" id="approvalReason"></div>
-        <code class="approval-args" id="approvalArgs"></code>
-        <div class="approval-actions">
-          <button class="pill-btn" id="btnDeny">DENY</button>
-          <button class="send-btn" id="btnApprove">APPROVE</button>
-        </div>
-        <div class="approval-timer" id="approvalTimer"></div>
+      <div class="orbwrap" id="orbWrap" title="Drag to rotate">
+        <canvas id="morphCanvas" aria-hidden="true"></canvas>
+        <div class="form">FORM &middot; <b id="formName">SPHERE</b></div>
       </div>
 
-      <div class="subtitle-bar" id="subtitleBar">Initializing neural core...</div>
-    </section>
+      <div class="state" id="lqState" aria-live="polite">STANDBY</div>
+      <div class="sub"><span id="lqModel">--</span> &middot; <span id="lqMode">--</span></div>
+      <div class="caption" id="subtitleBar">Initializing neural core...</div>
 
-    <aside class="hud-panel right-panel">
+      <div class="apps">
+        <button class="quick-btn" data-cmd="check my gmail">Check Gmail</button>
+        <button class="quick-btn" data-cmd="check whatsapp">Check WhatsApp</button>
+        <button class="quick-btn" data-cmd="check instagram dms">Instagram DMs</button>
+        <button class="quick-btn" data-cmd="Search the web for today's top technology news and summarise it">News brief</button>
+        <button class="quick-btn" data-cmd="What windows do I have open and what is my system status?">PC status</button>
+        <button class="quick-btn" data-cmd="Open Calculator">Calculator</button>
+      </div>
+    </main>
+
+    <aside class="glass side">
+      <div class="rings">
+        <div class="ring"><div class="bar-track"><div class="bar-fill" id="cpuBar"></div></div><b id="cpuVal">0%</b><span>CPU</span></div>
+        <div class="ring"><div class="bar-track"><div class="bar-fill" id="ramBar"></div></div><b id="ramVal">0%</b><span>RAM</span></div>
+        <div class="ring"><div class="bar-track"><div class="bar-fill" id="diskBar"></div></div><b id="diskVal">0%</b><span>DISK</span></div>
+      </div>
+      <canvas id="waveCanvas" width="320" height="44"></canvas>
+
       <div class="tabs" role="tablist">
-        <button class="tab active" id="tabChat" role="tab" data-tab="chat">TRANSCRIPT</button>
-        <button class="tab" id="tabMission" role="tab" data-tab="mission">MISSION LOG <span class="tab-count hidden" id="missionCount">0</span></button>
+        <button class="tab active" id="tabChat" role="tab" data-tab="chat">Transcript</button>
+        <button class="tab" id="tabMission" role="tab" data-tab="mission">Mission <span class="tab-count hidden" id="missionCount">0</span></button>
       </div>
 
       <div class="tab-body" id="paneChat"><div class="chat-log" id="chatLog"></div></div>
       <div class="tab-body hidden" id="paneMission">
         <div class="mission-head" id="missionHead">No mission yet. Give a directive.</div>
-        <div class="mission-log" id="missionLog"></div>
+        <div class="mission-log tl" id="missionLog"></div>
       </div>
 
-      <div class="input-dock">
-        <button class="mic-btn" id="micBtn" title="Click to speak">MIC</button>
-        <input type="text" id="textInput" placeholder="Issue a directive or say 'Ultron ...'" autocomplete="off" maxlength="2000" />
+      <div class="meta-footer">
+        <span id="osInfo">OS: detecting...</span>
+        <span id="latencyInfo">LATENCY: -- ms</span>
+        <span id="toolInfo">TOOLS: --</span>
+        <span class="meta-actions">
+          <button class="mini-btn" id="btnIntro">Replay intro</button>
+          <button class="mini-btn" id="btnClear">Wipe memory</button>
+        </span>
+      </div>
+    </aside>
+
+    <div class="dock-wrap">
+      <div class="glass dock">
+        <span class="kbd">Ctrl K</span>
+        <input type="text" id="textInput" placeholder="Ask Ultron anything...  e.g. send an email to ravi@x.com saying meeting at 5" autocomplete="off" maxlength="2000" />
         <button class="send-btn" id="sendBtn">SEND</button>
+        <button class="mic-btn" id="micBtn" title="Click to speak" aria-label="Microphone">&#127908;</button>
       </div>
       <div class="voice-hint">
         <span id="micStatus">READY</span>
         <label class="toggle-inline"><input type="checkbox" id="continuousToggle" /> Hands-free loop</label>
       </div>
-    </aside>
-  </main>
+    </div>
+  </div>
+
+  <div class="glass approval-card hidden" id="approvalCard" role="alertdialog" aria-labelledby="approvalTitle">
+    <div class="approval-title" id="approvalTitle">PERMISSION REQUIRED</div>
+    <div class="approval-reason" id="approvalReason"></div>
+    <code class="approval-args" id="approvalArgs"></code>
+    <div class="approval-actions">
+      <button class="pill-btn" id="btnDeny">DENY</button>
+      <button class="send-btn" id="btnApprove">APPROVE</button>
+    </div>
+    <div class="approval-timer" id="approvalTimer"></div>
+  </div>
 
   <div class="modal-backdrop hidden" id="settingsModal">
     <div class="modal-card">
@@ -178,6 +185,7 @@
           <label><input type="checkbox" id="cfgFastPath" /> Instant commands (no LLM)</label>
           <label><input type="checkbox" id="cfgSkipAds" /> Auto-skip YouTube ads</label>
           <label><input type="checkbox" id="cfgHeadless" /> Hidden browser (headless)</label>
+          <label><input type="checkbox" id="cfgOverlay" /> Floating Ultron in browser</label>
           <label><input type="checkbox" id="cfgWakeEnabled" /> Always-on wake word</label>
         </div>
         <hr class="divider" />
@@ -222,10 +230,9 @@
 
   <div class="modal-backdrop hidden" id="imageModal"><img id="imageFull" alt="Agent view" /></div>
 
-  <script src="/static/js/audio_engine.js?v=2"></script>
-  <script src="/static/js/ultron_3d.js?v=2"></script>
-  <script src="/static/js/liquid_ui.js?v=2"></script>
-  <script src="/static/js/speech_input.js?v=2"></script>
-  <script src="/static/js/app.js?v=2"></script>
+  <script src="/static/js/audio_engine.js?v=3"></script>
+  <script src="/static/js/morph_core.js?v=3"></script>
+  <script src="/static/js/speech_input.js?v=3"></script>
+  <script src="/static/js/app.js?v=3"></script>
 </body>
 </html>

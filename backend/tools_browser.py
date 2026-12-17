@@ -10,6 +10,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from backend import overlay
 from backend.tools_registry import ToolOutput, tool
 
 try:
@@ -95,6 +96,7 @@ if (!v) return {ok: false};
 def configure(settings: Dict[str, Any]):
     _SETTINGS["headless"] = bool(settings.get("headless", False))
     _SETTINGS["auto_skip_ads"] = bool(settings.get("auto_skip_ads", True))
+    overlay.configure(settings)
 
 
 def available() -> bool:
@@ -105,6 +107,7 @@ def _reset():
     global _CTX, _PAGE
     _CTX = None
     _PAGE = None
+    overlay.detach()
 
 
 async def _ensure_context():
@@ -136,6 +139,10 @@ async def _ensure_context():
             raise RuntimeError("Could not start a browser. " + " | ".join(errors))
         _CTX.on("close", lambda *_: _reset())
         _CTX.on("page", _adopt_page)
+        try:
+            await overlay.attach(_CTX)
+        except Exception as exc:  # the floating HUD is optional; never block browser control
+            print(f"[OVERLAY] could not attach: {exc}")
         for p in _CTX.pages:
             _adopt_page(p, make_current=False)
         _PAGE = _CTX.pages[0] if _CTX.pages else await _CTX.new_page()
@@ -177,6 +184,31 @@ async def page():
 
 def has_page() -> bool:
     return _CTX is not None and _PAGE is not None and not _PAGE.is_closed()
+
+
+async def tab_for(host: str, url: str = "", *, navigate: bool = False):
+    """Return (page, created) for a tab on `host`: reuse an open one instantly, or open `url`. Becomes the current page."""
+    global _PAGE
+    ctx = await _ensure_context()
+    target, created = None, False
+    for pg in ctx.pages:
+        if not pg.is_closed() and host in (urllib.parse.urlsplit(pg.url).hostname or ""):
+            target = pg
+            break
+    if target is None:
+        cur = _PAGE if (_PAGE is not None and not _PAGE.is_closed()) else None
+        blank = cur is not None and (cur.url in ("", "about:blank") or cur.url.startswith(("edge://", "chrome://")))
+        target = cur if blank else await ctx.new_page()
+        created = True
+    _PAGE = target
+    if url and (created or navigate):
+        try:
+            await target.goto(url, wait_until="domcontentloaded", timeout=25000)
+        except Exception as exc:
+            if "ERR_ABORTED" not in str(exc):
+                raise
+    await target.bring_to_front()
+    return target, created
 
 
 async def shutdown():
@@ -229,17 +261,40 @@ async def _preview(p) -> str:
         return ""
 
 
-async def _settle(p, ms: int = 3500):
+async def _settle(p, ms: int = 3500, pause: float = 0.15):
     try:
         await p.wait_for_load_state("domcontentloaded", timeout=ms)
     except Exception:
         pass
-    await asyncio.sleep(0.35)
+    await asyncio.sleep(pause)
 
 
-async def _done(p, text: str) -> ToolOutput:
+async def _done(p, text: str, snap: bool = True) -> ToolOutput:
+    """Finish a page-changing tool. The fresh page state is returned so the model needs no extra snapshot round-trip."""
     await _settle(p, 2500)
-    return ToolOutput(f"{text}\nNow at: {await _safe_title(p)} ({p.url})", image_b64=await _preview(p))
+    if not snap:
+        return ToolOutput(f"{text}\nNow at: {await _safe_title(p)} ({p.url})", image_b64=await _preview(p))
+    state, img = await asyncio.gather(_snapshot_text(p, limit=40, text_limit=500), _preview(p), return_exceptions=True)
+    if isinstance(img, BaseException):
+        img = ""
+    if isinstance(state, BaseException) or not state:
+        state = f"Now at: {await _safe_title(p)} ({p.url})"
+    return ToolOutput(f"{text}\nPAGE NOW (element ids are valid for your next click/type):\n{state}", image_b64=img)
+
+
+async def _snapshot_text(p, *, all_: bool = False, limit: int = 70, text_limit: int = 1500) -> str:
+    data = await p.evaluate(SNAPSHOT_JS, {"all": all_, "limit": limit, "textLimit": max(0, min(int(text_limit), 6000))})
+    _LABELS.clear()
+    lines = []
+    for it in data["items"]:
+        _LABELS[it["id"]] = it["label"]
+        lines.append(f'[{it["id"]}] {it["kind"]} "{it["label"]}"{it["extra"]}')
+    scroll = f'{data["scrollY"]}/{max(0, data["scrollH"] - data["vh"])}px'
+    return (
+        f'URL: {data["url"]}\nTITLE: {data["title"]}\nSCROLL: {scroll}\n'
+        f'ELEMENTS ({len(lines)}):\n' + ("\n".join(lines) or "(none visible - try scope=all, scroll, or wait)") +
+        (f'\nPAGE TEXT:\n{data["text"]}' if data["text"] else "")
+    )
 
 
 async def _safe_title(p) -> str:
@@ -340,19 +395,8 @@ async def b_search(a):
 async def b_snapshot(a):
     p = await page()
     await _settle(p, 2000)
-    data = await p.evaluate(SNAPSHOT_JS, {"all": str(a.get("scope", "viewport")) == "all", "limit": 70,
-                                         "textLimit": max(0, min(int(a.get("text_chars", 1500)), 6000))})
-    _LABELS.clear()
-    lines = []
-    for it in data["items"]:
-        _LABELS[it["id"]] = it["label"]
-        lines.append(f'[{it["id"]}] {it["kind"]} "{it["label"]}"{it["extra"]}')
-    scroll = f'{data["scrollY"]}/{max(0, data["scrollH"] - data["vh"])}px'
-    text = (
-        f'URL: {data["url"]}\nTITLE: {data["title"]}\nSCROLL: {scroll}\n'
-        f'ELEMENTS ({len(lines)}):\n' + ("\n".join(lines) or "(none visible - try scope=all, scroll, or wait)") +
-        (f'\nPAGE TEXT:\n{data["text"]}' if data["text"] else "")
-    )
+    text = await _snapshot_text(p, all_=str(a.get("scope", "viewport")) == "all", limit=70,
+                                text_limit=int(a.get("text_chars", 1500)))
     return ToolOutput(text, image_b64=await _preview(p))
 
 

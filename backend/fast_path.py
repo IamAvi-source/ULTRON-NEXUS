@@ -15,6 +15,7 @@ SITES = {
     "x": "https://x.com", "chatgpt": "https://chatgpt.com", "google maps": "https://www.google.com/maps",
     "maps": "https://www.google.com/maps", "whatsapp web": "https://web.whatsapp.com", "reddit": "https://www.reddit.com",
     "google drive": "https://drive.google.com", "wikipedia": "https://www.wikipedia.org",
+    "whatsapp": "https://web.whatsapp.com", "instagram": "https://www.instagram.com", "insta": "https://www.instagram.com",
 }
 
 STOP_RE = re.compile(r"^(?:stop|cancel|abort|halt|never ?mind|stand down|stop (?:that|it|everything|now|please))$", re.I)
@@ -48,11 +49,38 @@ def _browser_active() -> bool:
         return False
 
 
+def _service_actions(orig: str, low: str) -> Optional[List[Action]]:
+    if re.match(r"^(?:check|read|show|open|see|what(?:'s| is) in)\s+(?:me\s+)?(?:my\s+|the\s+)?(?:new\s+|unread\s+)?(?:gmail|e-?mails?|inbox|mail)(?:\s+(?:inbox|messages))?$", low):
+        unread = "unread" in low or low.startswith("check") or " new " in f" {low} "
+        return [{"tool": "gmail_inbox", "args": {"query": "is:unread" if unread else "", "limit": 8}}]
+    if re.match(r"^(?:check|read|show|see)\s+(?:me\s+)?(?:my\s+|the\s+)?(?:new\s+|unread\s+)?whatsapp(?:\s+(?:messages|chats|inbox))?$", low):
+        return [{"tool": "whatsapp_unread", "args": {"only_unread": True}}]
+    if re.match(r"^(?:check|read|show|see)\s+(?:me\s+)?(?:my\s+|the\s+)?(?:new\s+)?(?:instagram|insta)(?:\s+(?:dms?|messages|inbox|chats))?$", low):
+        return [{"tool": "instagram_inbox", "args": {}}]
+    if m := re.match(r"^(?:send|write)\s+(?:an?\s+)?(?:e-?mail|mail)\s+to\s+([^\s@]+@[^\s@]+\.[^\s@]+)\s+(?:saying|that says|with (?:the )?(?:message|body)|:)\s*(.+)$", orig, re.I):
+        body = m.group(2).strip()
+        return [{"tool": "gmail_send", "args": {"to": m.group(1), "subject": " ".join(body.split()[:7]), "body": body}}]
+    if m := re.match(r"^(?:send|write)\s+(?:an?\s+)?whatsapp(?:\s+message)?\s+to\s+(\+?[\d ()-]{7,})\s+(?:saying|that says|:)\s*(.+)$", orig, re.I):
+        return [{"tool": "whatsapp_send", "args": {"phone": m.group(1), "text": m.group(2).strip()}}]
+    if m := re.match(r"^(?:send|write)\s+(?:an?\s+)?whatsapp(?:\s+message)?\s+to\s+(.+?)\s+(?:saying|that says|:)\s*(.+)$", orig, re.I):
+        return [{"tool": "whatsapp_send", "args": {"contact": m.group(1).strip(), "text": m.group(2).strip()}}]
+    if m := re.match(r"^(?:whatsapp|message)\s+(.+?)\s+(?:on whatsapp\s+)?(?:saying|that says)\s+(.+)$", orig, re.I):
+        return [{"tool": "whatsapp_send", "args": {"contact": m.group(1).strip(), "text": m.group(2).strip()}}]
+    if m := re.match(r"^(?:send|write)\s+(?:an?\s+)?(?:instagram|insta)(?:\s+(?:dm|message))?\s+to\s+@?([\w.]+)\s+(?:saying|that says|:)\s*(.+)$", orig, re.I):
+        return [{"tool": "instagram_dm", "args": {"username": m.group(1), "text": m.group(2).strip()}}]
+    if m := re.match(r"^(?:dm|message)\s+@?([\w.]+)\s+on\s+(?:instagram|insta)\s+(?:saying|that says)\s+(.+)$", orig, re.I):
+        return [{"tool": "instagram_dm", "args": {"username": m.group(1), "text": m.group(2).strip()}}]
+    return None
+
+
 def infer_actions(user_text: str) -> Optional[List[Action]]:
     orig = _clean(user_text)
     low = orig.lower()
     if not low:
         return None
+
+    if svc := _service_actions(orig, low):
+        return svc
 
     if m := _URL.match(orig):
         return [{"tool": "browser_open", "args": {"url": m.group(1)}}]

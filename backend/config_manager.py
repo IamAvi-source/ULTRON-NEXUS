@@ -105,7 +105,7 @@ def sanitize_update(updates: Dict[str, Any]) -> Dict[str, Any]:
     a = updates.get("autonomous")
     if isinstance(a, dict):
         auto: Dict[str, Any] = {}
-        for key in ("enabled", "fast_path", "headless", "auto_skip_ads", "gestures_enabled"):
+        for key in ("enabled", "fast_path", "headless", "auto_skip_ads", "gestures_enabled", "overlay"):
             if isinstance(a.get(key), bool):
                 auto[key] = a[key]
         if a.get("approval") in APPROVAL_MODES:

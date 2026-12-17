@@ -18,6 +18,7 @@ class ToolOutput:
     text: str
     image_b64: str = ""  # small JPEG preview for the HUD
     ok: bool = True
+    speech: str = ""  # short spoken summary used when a fast-path command finishes without the LLM
 
 
 @dataclass
@@ -74,10 +75,10 @@ def catalog_text() -> str:
     groups: Dict[str, List[Tool]] = {}
     for t in REGISTRY.values():
         groups.setdefault(t.group, []).append(t)
-    titles = {"desktop": "WINDOWS DESKTOP", "browser": "WEB BROWSER", "system": "FILES / SHELL / INFO",
-              "hermes": "MEMORY / SKILLS / SCHEDULER"}
+    titles = {"desktop": "WINDOWS DESKTOP", "browser": "WEB BROWSER", "services": "GMAIL / WHATSAPP / INSTAGRAM (one call does the whole job)",
+              "system": "FILES / SHELL / INFO", "hermes": "MEMORY / SKILLS / SCHEDULER"}
     lines: List[str] = []
-    for g in ("desktop", "browser", "system", "hermes"):
+    for g in ("desktop", "browser", "services", "system", "hermes"):
         if g not in groups:
             continue
         lines.append(f"[{titles.get(g, g.upper())}]")

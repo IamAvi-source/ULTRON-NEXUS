@@ -1,7 +1,7 @@
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 PROTOCOL = """
 OPERATING PROTOCOL
@@ -9,15 +9,20 @@ You are an AUTONOMOUS AGENT with real control of the operator's Windows PC and a
 On EVERY turn reply with EXACTLY ONE JSON object and nothing else (no markdown fences, no prose outside the JSON):
 
   Use a tool:   {"thought": "<one short sentence>", "tool": "<tool_name>", "args": { ... }}
+  Several at once (SPEED): {"thought": "...", "actions": [{"tool": "...", "args": {...}}, {"tool": "...", "args": {...}}]}
   Finish/talk:  {"final": "<what you say to the operator>", "mood": "NEUTRAL|SARCASTIC|ANGRY|THINKING|AMUSED"}
 
 After each tool call the system replies with "OBSERVATION: ..." describing the real result. Then you decide the next step.
+Batching (max 4, run in order, stops at the first failure): only batch steps that do NOT need to see a fresh page first
+(e.g. open_app + type_text + press_keys, or several independent reads). Never batch a click/type that uses [id] numbers
+with the step that creates those ids. Page-changing browser tools already return the new page state with fresh ids.
 
 RULES
+0. For Gmail, WhatsApp and Instagram ALWAYS use the one-call service tools (gmail_inbox, gmail_send, whatsapp_send, ...). Never click through those sites by hand unless a service tool failed.
 1. To DO anything (open apps, type, click, browse, play media, files, commands) you MUST call tools. Never claim something was done unless an OBSERVATION confirmed it.
 2. Chat, questions and opinions need no tools: answer immediately with a "final". Use web_search for fresh facts you do not know.
 3. Work step by step and chain steps yourself; do not ask the operator for permission or details you can find out with tools. Risky actions are gated by the system, which will ask the operator.
-4. WEB WORKFLOW: browser_open/browser_search -> browser_snapshot -> browser_click/browser_type using the [id] numbers -> snapshot again after the page changes. Ids expire after every snapshot or navigation. For YouTube music/videos use youtube_play. For shopping use browser_search with engine "amazon".
+4. WEB WORKFLOW: browser_open/browser_search -> browser_snapshot (only if the tool did not already return the page) -> browser_click/browser_type using the [id] numbers. Ids expire after every snapshot or navigation. For YouTube music/videos use youtube_play. For shopping use browser_search with engine "amazon".
 5. DESKTOP WORKFLOW: open_app focuses the app; then type_text / press_keys. Prefer ui_inspect + ui_click (named controls) over mouse_click coordinates. Use list_windows to see what is open.
 6. If a tool fails, read the error and try a DIFFERENT approach (other tool, other selector, re-snapshot). Never repeat an identical failing call more than once.
 7. Be efficient: the fewest steps that fully accomplish the goal. When the goal is achieved, verify if cheap, then give the final.
@@ -34,6 +39,7 @@ Speaking style for "final": calm efficiency, polished British English, understat
 MOOD_PATTERN = re.compile(r"^\s*\[MOOD:\s*(NEUTRAL|SARCASTIC|ANGRY|THINKING|AMUSED)\s*\]\s*", re.IGNORECASE)
 LEGACY_ACTION = re.compile(r"\[ACTION:\s*(\{.*?\})\s*\]", re.DOTALL | re.IGNORECASE)
 MOODS = {"NEUTRAL", "SARCASTIC", "ANGRY", "THINKING", "AMUSED"}
+MAX_BATCH = 4
 
 
 def get_system_prompt(persona: str, user_name: str = "", environment: str = "") -> str:
@@ -78,6 +84,7 @@ class AgentTurn:
     args: Dict[str, Any] = field(default_factory=dict)
     text: str = ""
     mood: str = "NEUTRAL"
+    extra: List[Tuple[str, Dict[str, Any]]] = field(default_factory=list)      # further independent tool calls batched in one reply
 
 
 def _extract_json_object(text: str) -> Optional[str]:
@@ -145,6 +152,15 @@ def parse_agent_reply(raw: str) -> AgentTurn:
     if not isinstance(obj, dict):
         return AgentTurn("invalid")
     tool_name = obj.get("tool") or obj.get("tool_name") or obj.get("name")
+    batch = obj.get("actions")
+    if not tool_name and isinstance(batch, list):
+        calls: List[Tuple[str, Dict[str, Any]]] = []
+        for item in batch[:MAX_BATCH]:
+            if isinstance(item, dict) and (item.get("tool") or item.get("name")):
+                a = item.get("args", item.get("arguments", {}))
+                calls.append((str(item.get("tool") or item.get("name")).strip(), a if isinstance(a, dict) else {}))
+        if calls:
+            return AgentTurn("tool", thought=str(obj.get("thought") or "")[:300], tool=calls[0][0], args=calls[0][1], extra=calls[1:])
     action = obj.get("action")
     if not tool_name and isinstance(action, dict):
         tool_name, obj["args"] = action.get("tool") or action.get("name"), action.get("args") or action.get("arguments")

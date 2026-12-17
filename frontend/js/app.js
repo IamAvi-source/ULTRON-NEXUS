@@ -273,9 +273,14 @@ function appendMsg(cls, meta, text) {
 
 function updateTelemetry(d) {
   if (!d) return;
-  $("cpuVal").textContent = `${d.cpu_percent}%`; $("cpuBar").style.width = `${d.cpu_percent}%`;
-  $("ramVal").textContent = `${d.ram_percent}% (${d.ram_used_gb}/${d.ram_total_gb}G)`; $("ramBar").style.width = `${d.ram_percent}%`;
-  $("diskVal").textContent = `${d.disk_percent}%`; $("diskBar").style.width = `${d.disk_percent}%`;
+  const gauge = (key, pct, title) => {
+    const bar = $(`${key}Bar`); bar.style.width = `${pct}%`;
+    const ring = bar.closest(".ring"); if (ring) { ring.style.setProperty("--p", pct); ring.title = title; }
+    $(`${key}Val`).textContent = `${Math.round(pct)}%`;
+  };
+  gauge("cpu", d.cpu_percent, `CPU ${d.cpu_percent}%`);
+  gauge("ram", d.ram_percent, `Memory ${d.ram_used_gb}/${d.ram_total_gb} GB`);
+  gauge("disk", d.disk_percent, `Disk ${d.disk_percent}%`);
   $("clockBadge").textContent = d.time; $("osInfo").textContent = `OS: ${d.os}`;
 }
 
@@ -375,6 +380,7 @@ function applySettings(s) {
   $("cfgFastPath").checked = a.fast_path ?? true;
   $("cfgSkipAds").checked = a.auto_skip_ads ?? true;
   $("cfgHeadless").checked = a.headless ?? false;
+  $("cfgOverlay").checked = a.overlay ?? true;
   $("cfgApproval").value = a.approval || "risky";
   $("cfgMaxSteps").value = a.max_steps || 25; $("maxStepsLabel").textContent = a.max_steps || 25;
   $("cfgWakeEnabled").checked = s.wake_word?.enabled ?? true;
@@ -410,7 +416,7 @@ async function saveSettings() {
     stt: { engine: $("cfgSttEngine").value, language: $("cfgSttLang").value },
     autonomous: {
       enabled: $("cfgAutoEnabled").checked, fast_path: $("cfgFastPath").checked, auto_skip_ads: $("cfgSkipAds").checked,
-      headless: $("cfgHeadless").checked, approval: $("cfgApproval").value, max_steps: Number($("cfgMaxSteps").value),
+      headless: $("cfgHeadless").checked, overlay: $("cfgOverlay").checked, approval: $("cfgApproval").value, max_steps: Number($("cfgMaxSteps").value),
     },
     wake_word: { enabled: $("cfgWakeEnabled").checked },
   };
@@ -453,6 +459,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("imageModal").onclick = () => $("imageModal").classList.add("hidden");
 
   document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); input.focus(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m") { e.preventDefault(); e.shiftKey ? toggleVoice() : toggleMic(); return; }
     if (e.key !== "Escape") return;
     if (!$("btnShush").disabled) { stopTalking(); return; }
@@ -463,7 +470,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   for (const t of document.querySelectorAll(".tab")) t.onclick = () => selectTab(t.dataset.tab);
-  for (const b of document.querySelectorAll(".quick-btn[data-cmd]")) b.onclick = () => sendPrompt(b.dataset.cmd);
+  for (const b of document.querySelectorAll("[data-cmd]")) b.onclick = () => sendPrompt(b.dataset.cmd);
   for (const b of document.querySelectorAll(".persona-switch .pill-btn")) {
     b.onclick = async () => {
       applyPersona(b.dataset.persona);

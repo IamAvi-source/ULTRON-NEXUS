@@ -98,12 +98,28 @@ class AgentRun:
                     return RunResult("done", turn.text or "Done.", turn.mood, self.actions, step)
 
                 step += 1
-                sig = turn.tool + json.dumps(turn.args, sort_keys=True, default=str)
+                sig = turn.tool + json.dumps(turn.args, sort_keys=True, default=str) + json.dumps(turn.extra, sort_keys=True, default=str)
                 repeat = repeat + 1 if sig == last_sig else 1
                 last_sig = sig
-                self.messages.append({"role": "assistant", "content": json.dumps({"thought": turn.thought, "tool": turn.tool, "args": turn.args}, ensure_ascii=False)})
+                if turn.extra:
+                    calls = [{"tool": turn.tool, "args": turn.args}] + [{"tool": t, "args": a} for t, a in turn.extra]
+                    asst = {"thought": turn.thought, "actions": calls}
+                else:
+                    asst = {"thought": turn.thought, "tool": turn.tool, "args": turn.args}
+                self.messages.append({"role": "assistant", "content": json.dumps(asst, ensure_ascii=False)})
 
-                obs, ok = await self._execute(step, turn)
+                if turn.extra:
+                    cap = MAX_OBS_CHARS // 2
+                    obs, ok = await self._execute(step, turn, cap)
+                    for t, a in turn.extra:
+                        if not ok:
+                            obs += f"\nOBSERVATION [{t}] SKIPPED: an earlier step in the batch did not succeed."
+                            break
+                        step += 1
+                        o2, ok = await self._execute(step, AgentTurn("tool", turn.thought, t, a), cap)
+                        obs += "\n" + o2
+                else:
+                    obs, ok = await self._execute(step, turn)
                 fail_streak = 0 if ok else fail_streak + 1
                 if repeat >= 3:
                     obs += "\nWARNING: you repeated the same call several times. Change approach or finish with a final answer."
@@ -127,7 +143,7 @@ class AgentRun:
             pass
         return RunResult(status, f"{why} I completed {len(self.actions)} actions but could not finish the whole task.", actions=self.actions, steps=self.max_steps)
 
-    async def _execute(self, n: int, turn: AgentTurn) -> tuple[str, bool]:
+    async def _execute(self, n: int, turn: AgentTurn, cap: int = MAX_OBS_CHARS) -> tuple[str, bool]:
         tool = get_tool(turn.tool)
         args = normalise_args(turn.args)
         base = {"type": "step", "n": n, "tool": turn.tool, "args": _short(args, 220), "thought": turn.thought}
@@ -145,7 +161,7 @@ class AgentRun:
 
         await self.emit({**base, "status": "running"})
         out: ToolOutput = await run_tool(tool.name, args)
-        text = out.text if len(out.text) <= MAX_OBS_CHARS else out.text[:MAX_OBS_CHARS] + "\n…[truncated]"
-        await self.emit({**base, "status": "ok" if out.ok else "error", "result": _short(out.text, 600), "image": out.image_b64})
+        text = out.text if len(out.text) <= cap else out.text[:cap] + "\n…[truncated]"
+        await self.emit({**base, "status": "ok" if out.ok else "error", "result": _short(out.text, 900), "image": out.image_b64})
         self.actions.append(f"{tool.name}{'' if out.ok else ' (failed)'}")
         return f"OBSERVATION [{tool.name}] {'OK' if out.ok else 'ERROR'}: {text}", out.ok

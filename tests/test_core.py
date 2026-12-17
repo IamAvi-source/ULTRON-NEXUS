@@ -141,3 +141,60 @@ def test_agent_step_limit_wraps_up():
 def test_registry_has_core_tools():
     for name in ("open_app", "browser_open", "browser_snapshot", "type_text", "youtube_play", "media_control", "run_command"):
         assert name in REGISTRY
+
+
+@pytest.mark.parametrize("text,tool_name,args", [
+    ("check my gmail", "gmail_inbox", {}),
+    ("check whatsapp", "whatsapp_unread", {}),
+    ("check instagram dms", "instagram_inbox", {}),
+    ("send an email to ravi@x.com saying meeting at 5", "gmail_send", {"to": "ravi@x.com", "body": "meeting at 5"}),
+    ("send whatsapp to Mom saying I will be late", "whatsapp_send", {"contact": "Mom", "text": "I will be late"}),
+    ("send whatsapp to +91 98765 43210 saying hi", "whatsapp_send", {"phone": "+91 98765 43210", "text": "hi"}),
+    ("dm john.doe on instagram saying hello there", "instagram_dm", {"username": "john.doe", "text": "hello there"}),
+])
+def test_fast_path_services(text, tool_name, args):
+    acts = fast_path.infer_actions(text)
+    assert acts and acts[0]["tool"] == tool_name
+    assert all(acts[0]["args"].get(k) == v for k, v in args.items())
+
+
+def test_service_tools_registered_and_sends_gated():
+    for name in ("gmail_inbox", "gmail_send", "whatsapp_unread", "whatsapp_send", "instagram_inbox", "instagram_dm"):
+        assert name in REGISTRY
+    for name in ("gmail_send", "whatsapp_send", "instagram_dm"):
+        assert REGISTRY[name].risk is not None
+
+
+def test_parse_batched_actions():
+    t = parse_agent_reply('{"thought": "x", "actions": [{"tool": "t_echo", "args": {"v": "1"}}, {"tool": "t_echo", "args": {"v": "2"}}]}')
+    assert t.kind == "tool" and t.tool == "t_echo" and t.args == {"v": "1"}
+    assert t.extra == [("t_echo", {"v": "2"})]
+
+
+def test_agent_runs_batch_in_one_turn_and_stops_on_failure():
+    batch = json.dumps({"actions": [{"tool": "t_echo", "args": {"v": "a"}}, {"tool": "nope", "args": {}}, {"tool": "t_echo", "args": {"v": "c"}}]})
+    res, events = _run([batch, '{"final": "done"}'])
+    assert res.status == "done"
+    assert [(e["tool"], e["status"]) for e in events if e["status"] in ("ok", "error")][:2] == [("t_echo", "ok"), ("nope", "error")]
+    assert "t_echo (c)" not in res.actions and not any(e["tool"] == "t_echo" and e.get("args") == '{"v": "c"}' for e in events)
+
+
+def test_overlay_state_mapping():
+    from backend import overlay
+
+    overlay.notify({"type": "run_start"})
+    overlay.notify({"type": "step", "n": 1, "tool": "gmail_inbox", "status": "running", "thought": "Reading inbox"})
+    overlay.notify({"type": "approval_request", "id": "a1", "tool": "gmail_send", "args": "to=x", "reason": "Send an email"})
+    s = overlay.public_state()
+    assert s["busy"] and s["approval"]["id"] == "a1" and s["steps"][0]["tool"] == "gmail_inbox"
+    overlay.notify({"type": "approval_closed", "id": "a1"})
+    overlay.notify({"type": "reply", "text": "3 unread"})
+    s = overlay.public_state()
+    assert s["approval"] is None and not s["busy"] and s["reply"] == "3 unread"
+    overlay.configure({"overlay": False})
+    assert overlay.public_state()["enabled"] is False
+    overlay.configure({"overlay": True})
+
+
+def test_overlay_setting_whitelisted():
+    assert config_manager.sanitize_update({"autonomous": {"overlay": False}}) == {"autonomous": {"overlay": False}}

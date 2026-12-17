@@ -38,6 +38,7 @@
     "fast_path": true,
     "headless": false,
     "auto_skip_ads": true,
+    "overlay": true,
     "gestures_enabled": false
   },
   "wake_word": {

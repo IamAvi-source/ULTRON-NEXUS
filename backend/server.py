@@ -16,7 +16,7 @@ from fastapi import FastAPI, File, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from backend import fast_path, tools_browser, tools_hermes, tools_system  # noqa: F401  (importing registers the tools)
+from backend import fast_path, overlay, tools_browser, tools_hermes, tools_services, tools_system  # noqa: F401  (importing registers the tools)
 from backend.agent import AgentRun, RunResult
 from backend.background_listener import BackgroundVoiceListener
 from backend.config_manager import get_public_settings, load_settings, save_settings
@@ -95,12 +95,22 @@ class Orchestrator:
         self.wake_status = "off"
 
     async def broadcast(self, payload: Dict[str, Any]):
+        overlay.notify(payload)
         for ws in list(self.clients):
             try:
                 await ws.send_json(payload)
             except Exception:
                 if ws in self.clients:
                     self.clients.remove(ws)
+
+    async def overlay_command(self, kind: str, data: Dict[str, Any]):
+        """Commands coming from the floating mini-HUD inside the automation browser."""
+        if kind == "chat":
+            await self.submit(data.get("text", ""), "overlay")
+        elif kind == "stop":
+            await self.stop(announce=True)
+        elif kind == "approval":
+            await self.resolve_approval(data.get("id", ""), bool(data.get("approved")))
 
     def broadcast_threadsafe(self, payload: Dict[str, Any]):
         if self.loop and self.loop.is_running():
@@ -112,6 +122,7 @@ class Orchestrator:
 
     async def start(self):
         self.loop = asyncio.get_running_loop()
+        overlay.set_handler(self.overlay_command)
         self.worker = asyncio.create_task(self._worker())
 
     async def shutdown(self):
@@ -270,6 +281,7 @@ class Orchestrator:
         policy = str(settings.get("autonomous", {}).get("approval", "risky"))
         done: List[str] = []
         last_text = ""
+        last_speech = ""
         for n, act in enumerate(actions, 1):
             tool = get_tool(act["tool"])
             args = act.get("args", {})
@@ -287,15 +299,19 @@ class Orchestrator:
                 out = await run_tool(tool.name, args)
             except EmergencyStop as exc:
                 return RunResult("stopped", f"Emergency stop. {exc}", "ANGRY", done)
-            await self.broadcast({**base, "status": "ok" if out.ok else "error", "result": _short(out.text, 600), "image": out.image_b64})
+            await self.broadcast({**base, "status": "ok" if out.ok else "error", "result": _short(out.text, 900), "image": out.image_b64})
             if not out.ok:
-                return RunResult("failed", f"That did not work: {_short(out.text, 140)}", "ANGRY", done)
+                return RunResult("failed", f"That did not work: {_short(out.text, 200)}", "ANGRY", done)
             done.append(tool.name)
             last_text = out.text
-        return RunResult("done", self._fast_ack(actions, last_text, settings.get("persona", "ultron")), "NEUTRAL", done, len(done))
+            last_speech = out.speech
+        return RunResult("done", self._fast_ack(actions, last_text, settings.get("persona", "ultron"), last_speech),
+                         "NEUTRAL", done, len(done))
 
     @staticmethod
-    def _fast_ack(actions: List[Dict[str, Any]], last_text: str, persona: str) -> str:
+    def _fast_ack(actions: List[Dict[str, Any]], last_text: str, persona: str, speech: str = "") -> str:
+        if speech:
+            return speech
         first = " ".join(last_text.split())
         if len(actions) == 1 and first and len(first) <= 110:
             return first.rstrip(".") + "."
