@@ -3,7 +3,7 @@
 # ULTRON-NEXUS v4 - Autonomous Windows + Web Agent
 
 ## Download
-Get `ULTRON-NEXUS-Setup-4.1.0.exe` from the [Releases](../../releases/latest) page, double-click it and follow the installer. Windows may show a SmartScreen warning because the installer is not yet code-signed: choose **More info > Run anyway**. To verify your download, compare `Get-FileHash .\ULTRON-NEXUS-Setup-4.1.0.exe` with `SHA256SUMS.txt` on the release page.
+Get `ULTRON-NEXUS-Setup-4.2.0.exe` from the [Releases](../../releases/latest) page, double-click it and follow the installer. Windows may show a SmartScreen warning because the installer is not yet code-signed: choose **More info > Run anyway**. To verify your download, compare `Get-FileHash .\ULTRON-NEXUS-Setup-4.2.0.exe` with `SHA256SUMS.txt` on the release page.
 
 ### New in 4.1
 - **Mute**: `MIC` (Ctrl+M) mutes the microphone, `VOICE` (Ctrl+Shift+M) silences Ultron's speech.
@@ -30,7 +30,7 @@ A voice/text-driven agent with a HUD frontend. Give it a goal; it plans, acts wi
 
 ## Setup
 **Normal users (no Python needed)**
-1. Download and run `ULTRON-NEXUS-Setup-4.1.0.exe` from [Releases](../../releases/latest), then launch ULTRON-NEXUS from the Start Menu or desktop shortcut.
+1. Download and run `ULTRON-NEXUS-Setup-4.2.0.exe` from [Releases](../../releases/latest), then launch ULTRON-NEXUS from the Start Menu or desktop shortcut.
 2. Open **SETTINGS** in the HUD and paste an API key (NVIDIA Nemotron, Groq, Gemini, Claude, OpenAI, DeepSeek, or local Ollama). Without a key only fast-path commands work.
 3. The browser tools use your installed Microsoft Edge (included with Windows 10/11).
 
